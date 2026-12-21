@@ -1,0 +1,70 @@
+name: Basketball Match Day Post
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Write secret files
+        run: |
+          echo '${{ secrets.CREDENTIALS_JSON }}' > credentials.json
+          echo '${{ secrets.META_CONFIG_JSON }}' > meta_config.json
+
+      - name: Generate images
+        run: python "galaksia-match-day-bb.py" --generate-only
+
+      - name: Commit generated images
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+
+          git add output/*.png 2>/dev/null || echo "no images to add"
+
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "Add generated basketball match day images"
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
+
+      - name: Post to Meta
+        run: python "galaksia-match-day-bb.py" --post-only
+
+      - name: Remove generated images
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+
+          git rm -f output/*.png 2>/dev/null || echo "nothing to remove"
+
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "Clean up generated basketball match day images"
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
